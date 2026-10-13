@@ -1,0 +1,239 @@
+@startuml class_diagram
+' Диаграмма классов — NetSniff
+skinparam dpi 200
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam monochrome true
+skinparam classAttributeIconSize 0
+hide empty members
+skinparam linetype polyline
+
+enum Protocol {
+  ETHERNET
+  ARP
+  IPV4
+  IPV6
+  TCP
+  UDP
+  ICMP
+  ICMPV6
+  OTHER
+}
+
+class Config {
+  + interfaceName : string
+  + inputFile : string
+  + outputFile : string
+  + bpfFilter : string
+  + promiscuous : bool
+  + snaplen : int
+  + packetLimit : uint64
+  + durationSec : uint32
+  + statsIntervalSec : uint32
+  + topN : uint32
+  + exportPath : string
+  + exportFormat : ExportFormat
+  + verbose : bool
+}
+
+class CliParser {
+  + parse(argc : int, argv : char**) : Config
+  + printHelp() : void
+  - validate(cfg : Config) : void
+}
+
+class Application {
+  - config : Config
+  - running : atomic<bool>
+  + run(argc : int, argv : char**) : int
+  + stop() : void
+  - onPacket(raw : RawPacket) : void
+  - finish() : void
+}
+
+interface ICaptureSource {
+  + open() : void
+  + setFilter(expr : string) : void
+  + loop(handler : PacketHandler) : void
+  + breakLoop() : void
+  + close() : void
+  + datalink() : int
+}
+
+class LiveCapture {
+  - handle : pcap_t*
+  - device : string
+  - promiscuous : bool
+  - snaplen : int
+  + {static} listDevices() : vector<NetworkInterface>
+}
+
+class FileCapture {
+  - handle : pcap_t*
+  - path : string
+}
+
+class NetworkInterface {
+  + name : string
+  + description : string
+  + addresses : vector<IpAddress>
+  + isUp : bool
+}
+
+class RawPacket {
+  + timestamp : timeval
+  + capturedLength : uint32
+  + originalLength : uint32
+  + data : vector<uint8_t>
+}
+
+class PacketParser {
+  - decoders : map<Protocol, unique_ptr<LayerDecoder>>
+  + parse(raw : RawPacket, linkType : int) : ParsedPacket
+}
+
+abstract class LayerDecoder {
+  + {abstract} decode(data : const uint8_t*, len : size_t, out : ParsedPacket&) : DecodeResult
+}
+
+class EthernetDecoder
+class ArpDecoder
+class IPv4Decoder
+class IPv6Decoder
+class TcpDecoder
+class UdpDecoder
+class IcmpDecoder
+
+class ParsedPacket {
+  + timestamp : timeval
+  + length : uint32
+  + srcMac : MacAddress
+  + dstMac : MacAddress
+  + networkProto : Protocol
+  + transportProto : Protocol
+  + srcIp : IpAddress
+  + dstIp : IpAddress
+  + srcPort : uint16
+  + dstPort : uint16
+  + tcpFlags : uint8
+  + malformed : bool
+  + summary() : string
+}
+
+class IpAddress {
+  - version : uint8
+  - bytes : array<uint8_t, 16>
+  + toString() : string
+  + operator<(other : IpAddress) : bool
+}
+
+class StatisticsCollector {
+  - totalPackets : uint64
+  - totalBytes : uint64
+  - malformedPackets : uint64
+  - startTime : time_point
+  - byProtocol : map<Protocol, Counter>
+  - byHost : unordered_map<IpAddress, HostStats>
+  - byFlow : unordered_map<FlowKey, Counter>
+  + update(pkt : ParsedPacket) : void
+  + snapshot(topN : uint32) : StatsSnapshot
+  + reset() : void
+}
+
+class Counter {
+  + packets : uint64
+  + bytes : uint64
+  + add(len : uint32) : void
+}
+
+class HostStats {
+  + address : IpAddress
+  + sent : Counter
+  + received : Counter
+}
+
+class FlowKey {
+  + srcIp : IpAddress
+  + dstIp : IpAddress
+  + srcPort : uint16
+  + dstPort : uint16
+  + proto : Protocol
+}
+
+class StatsSnapshot {
+  + duration : seconds
+  + totalPackets : uint64
+  + totalBytes : uint64
+  + packetsPerSec : double
+  + bitsPerSec : double
+  + protocols : vector<pair<Protocol, Counter>>
+  + topHosts : vector<HostStats>
+  + topFlows : vector<pair<FlowKey, Counter>>
+}
+
+interface IReporter {
+  + printPacket(pkt : ParsedPacket) : void
+  + printStats(s : StatsSnapshot) : void
+}
+
+class ConsoleReporter
+
+interface IExporter {
+  + exportTo(s : StatsSnapshot, path : string) : void
+}
+
+class CsvExporter
+class JsonExporter
+
+class PcapWriter {
+  - dumper : pcap_dumper_t*
+  + open(path : string, src : ICaptureSource) : void
+  + write(raw : RawPacket) : void
+  + close() : void
+}
+
+class SignalHandler {
+  + {static} install(app : Application*) : void
+}
+
+CliParser ..> Config : <<create>>
+Application *-- Config
+Application *-- "1" ICaptureSource
+Application *-- PacketParser
+Application *-- StatisticsCollector
+Application *---- "1" IReporter
+Application o---- "0..1" IExporter
+Application o------ "0..1" PcapWriter
+Application ..> CliParser
+Application ......> SignalHandler
+
+ICaptureSource <|.. LiveCapture
+ICaptureSource <|.. FileCapture
+LiveCapture ..> NetworkInterface
+ICaptureSource ..> RawPacket : <<create>>
+
+PacketParser *-- "1..*" LayerDecoder
+LayerDecoder <|-- EthernetDecoder
+LayerDecoder <|-- ArpDecoder
+LayerDecoder <|-- IPv4Decoder
+LayerDecoder <|-- IPv6Decoder
+LayerDecoder <|-- TcpDecoder
+LayerDecoder <|-- UdpDecoder
+LayerDecoder <|-- IcmpDecoder
+PacketParser ..> RawPacket
+PacketParser ..> ParsedPacket : <<create>>
+
+ParsedPacket *-- "2" IpAddress
+ParsedPacket --> Protocol
+
+StatisticsCollector *-- "*" Counter
+StatisticsCollector *-- "*" HostStats
+StatisticsCollector *-- "*" FlowKey
+StatisticsCollector ..> StatsSnapshot : <<create>>
+HostStats *-- "2" Counter
+
+IReporter <|.. ConsoleReporter
+IExporter <|.. CsvExporter
+IExporter <|.. JsonExporter
+@enduml

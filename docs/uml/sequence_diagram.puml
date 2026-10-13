@@ -1,0 +1,79 @@
+@startuml sequence_diagram
+' Диаграмма последовательности — сценарий «Захват трафика с интерфейса
+' с выводом статистики» (UC2 + UC6)
+skinparam dpi 200
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam monochrome true
+skinparam sequenceMessageAlign center
+autonumber
+
+actor "Пользователь" as User
+participant ":Application" as App
+participant ":CliParser" as Cli
+participant ":LiveCapture" as Cap
+participant "libpcap" as Lib <<внешняя библиотека>>
+participant ":PacketParser" as Parser
+participant ":StatisticsCollector" as Stats
+participant ":ConsoleReporter" as Rep
+
+User -> App : netsniff -i eth0 -f "tcp or udp" -t 60 --stats 5
+activate App
+App -> Cli : parse(argc, argv)
+activate Cli
+Cli --> App : config
+deactivate Cli
+
+App -> Cap : open()
+activate Cap
+Cap -> Lib : pcap_open_live(eth0, snaplen, promisc)
+Lib --> Cap : pcap_t*
+Cap -> Lib : pcap_compile() / pcap_setfilter()
+Lib --> Cap : OK
+Cap --> App : готово
+deactivate Cap
+
+App -> Cap : loop(onPacket)
+activate Cap
+
+loop пока не истёк таймаут / лимит и нет Ctrl+C
+  Lib -> Cap : callback(header, bytes)
+  Cap -> App : onPacket(rawPacket)
+  App -> Parser : parse(rawPacket, DLT_EN10MB)
+  activate Parser
+  Parser -> Parser : Ethernet → IPv4/IPv6 → TCP/UDP/ICMP
+  Parser --> App : parsedPacket
+  deactivate Parser
+  App -> Stats : update(parsedPacket)
+
+  opt режим --verbose
+    App -> Rep : printPacket(parsedPacket)
+  end
+
+  opt прошло statsInterval секунд
+    App -> Stats : snapshot(topN)
+    Stats --> App : statsSnapshot
+    App -> Rep : printStats(statsSnapshot)
+    Rep --> User : таблица статистики
+  end
+end
+
+User -> App : Ctrl+C (SIGINT) / истёк таймаут
+App -> Cap : breakLoop()
+Cap -> Lib : pcap_breakloop()
+Cap --> App : выход из цикла
+deactivate Cap
+
+App -> Cap : close()
+activate Cap
+Cap -> Lib : pcap_close()
+deactivate Cap
+
+App -> Stats : snapshot(topN)
+Stats --> App : finalSnapshot
+App -> Rep : printStats(finalSnapshot)
+Rep --> User : итоговый отчёт
+App --> User : код завершения 0
+deactivate App
+@enduml

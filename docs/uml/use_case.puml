@@ -1,0 +1,60 @@
+@startuml use_case
+' Диаграмма вариантов использования — NetSniff
+skinparam dpi 200
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam monochrome true
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor White
+  BorderColor Black
+}
+left to right direction
+skinparam linetype polyline
+
+actor "Пользователь" as User
+actor "Обучающийся" as Student
+actor "Сетевой\nадминистратор" as Admin
+actor "ОС / libpcap\n(сетевой интерфейс)" as Pcap <<система>>
+actor "Файловая\nсистема" as FS <<система>>
+
+Student --|> User
+Admin --|> User
+
+rectangle "NetSniff — анализатор сетевого трафика" {
+  usecase "Просмотреть список\nсетевых интерфейсов" as UC1
+  usecase "Захватить трафик\nс интерфейса" as UC2
+  usecase "Проверить права\nна захват" as UC2a
+  usecase "Задать BPF-фильтр" as UC3
+  usecase "Ограничить захват\n(кол-во пакетов / время)" as UC4
+  usecase "Просматривать пакеты\nв реальном времени" as UC5
+  usecase "Просмотреть статистику\nтрафика" as UC6
+  usecase "Просмотреть топ IP-адресов\nи соединений" as UC7
+  usecase "Проанализировать\nсохранённый pcap-файл" as UC8
+  usecase "Сохранить захват\nв pcap-файл" as UC9
+  usecase "Экспортировать статистику\n(CSV / JSON)" as UC10
+  usecase "Остановить захват\n(Ctrl+C)" as UC11
+}
+
+User --> UC1
+User --> UC2
+User --> UC6
+User --> UC8
+User --> UC11
+
+UC2 ..> UC2a : <<include>>
+UC3 ..> UC2 : <<extend>>
+UC4 ..> UC2 : <<extend>>
+UC5 ..> UC2 : <<extend>>
+UC9 ..> UC2 : <<extend>>
+UC7 ..> UC6 : <<extend>>
+UC10 ..> UC6 : <<extend>>
+UC3 ..> UC8 : <<extend>>
+
+UC1 --> Pcap
+UC2 --> Pcap
+UC8 --> FS
+UC9 --> FS
+UC10 --> FS
+@enduml
