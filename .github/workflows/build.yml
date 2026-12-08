@@ -1,0 +1,51 @@
+name: Build and test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libpcap on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build
+      - name: Smoke test
+        working-directory: build
+        run: ./target_exec
+      - name: Run tests
+        working-directory: build
+        run: ctest --output-on-failure
+      - name: Check CMake install
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/netsniff"
+          "$RUNNER_TEMP/netsniff/bin/target_exec" -r examples/demo.pcap
+      - name: Capture one loopback packet
+        if: runner.os == 'Linux'
+        run: |
+          sudo -n ./build/target_exec -i lo --no-promisc -c 1 -t 8 \
+            -f 'udp and dst host 127.0.0.1 and dst port 45678' > build/live.log &
+          sniffer=$!
+          python3 - <<'PY'
+          import socket
+          import time
+
+          with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+              for _ in range(10):
+                  sender.sendto(b"netsniff test", ("127.0.0.1", 45678))
+                  time.sleep(0.1)
+          PY
+          wait "$sniffer"
+          cat build/live.log
+          grep -q 'Packets: 1 ' build/live.log

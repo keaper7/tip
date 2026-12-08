@@ -31,6 +31,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(target_exec PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+include(GNUInstallDirs)
+install(TARGETS target_exec RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(netsniff_tests tests/tests.cpp)
