@@ -54,6 +54,26 @@ cd build
 
 Реализация модулей лежит в `src/`, заголовки — в `include/`. В `main.cpp` находится цикл захвата. Он получает пакет из `Capture`, передаёт его в декодер и обновляет статистику.
 
+## Тесты
+
+После сборки запусти из папки `build/`:
+
+```bash
+ctest --output-on-failure
+```
+
+Модульные тесты проверяют декодирование и счётчики. Тест командной строки проверяет учебный pcap, BPF, сохранение захвата, экспорт и коды ошибок.
+
+### Проверка декодера случайными данными
+
+Для этой проверки нужен Clang с libFuzzer и санитайзерами. Из корня репозитория:
+
+```bash
+cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DNETSNIFF_FUZZ=ON
+cmake --build build-fuzz --target netsniff_fuzz
+./build-fuzz/netsniff_fuzz -max_total_time=600
+```
+
 ## Документация
 
 - [Сбор требований](docs/requirements.md)
