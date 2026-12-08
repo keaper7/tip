@@ -1,7 +1,9 @@
 build/
+build-*/
 cmake-build-*/
 *.o
 *.pcap
+!examples/demo.pcap
 .vscode/
 .idea/
 .DS_Store
